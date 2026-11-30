@@ -31,18 +31,22 @@ jobs:
       - name: Dépendances
         run: pip install -r pipeline/requirements.txt
 
-      - name: Téléchargement de l'extrait France (métropole + outre-mer)
+      - name: Téléchargement des extraits (métropole + 5 DOM)
         run: |
-          base=https://download.geofabrik.de/europe/france-latest.osm.pbf
-          curl -fsSL --retry 5 --retry-delay 30 -o france.osm.pbf "$base"
-          curl -fsSL --retry 5 -o france.osm.pbf.md5 "$base.md5"
-          echo "$(cut -d' ' -f1 france.osm.pbf.md5)  france.osm.pbf" | md5sum -c -
-          ls -la france.osm.pbf
+          mkdir -p pbf
+          for r in france guadeloupe martinique guyane reunion mayotte; do
+            [ "$r" = france ] && url=https://download.geofabrik.de/europe/france-latest.osm.pbf \
+                              || url=https://download.geofabrik.de/europe/france/$r-latest.osm.pbf
+            curl -fsSL --retry 5 --retry-delay 30 -o pbf/$r.osm.pbf "$url"
+            curl -fsSL --retry 5 -o pbf/$r.md5 "$url.md5"
+            echo "$(cut -d' ' -f1 pbf/$r.md5)  pbf/$r.osm.pbf" | md5sum -c -
+          done
+          ls -la pbf
 
       - name: Extraction et découpage
         run: |
           mkdir -p out
-          python pipeline/build_tiles.py france.osm.pbf out
+          python pipeline/build_tiles.py out pbf/*.osm.pbf
           cp site/* out/
 
       - name: Garde-fou (pas de publication d'une extraction tronquée)

@@ -9,7 +9,7 @@ Sortie (format compatible avec la réponse JSON d'Overpass, lue telle quelle par
   out/manifest.json            version, taille de tuile, nombre d'éléments par tuile
   out/tiles/<x>_<y>.json       {"elements": [...]}  — x = floor(lon / T), y = floor(lat / T)
 
-Usage : build_tiles.py <fichier.osm.pbf> <dossier_sortie> [--tile 0.5]
+Usage : build_tiles.py <dossier_sortie> <extrait.osm.pbf>... [--tile 0.5]
 """
 import argparse
 import json
@@ -54,7 +54,8 @@ def log(msg):
     print(f"[{time.strftime('%H:%M:%S')}] {msg}", flush=True)
 
 
-def build(pbf: str, out: str, tile: float):
+def extract(pbf: str) -> list:
+    log(f"== {os.path.basename(pbf)}")
     # Passe 1 : objets correspondants (filtre C++ sur les clés, puis test Python).
     log("passe 1 : objets PMR")
     nodes, ways, rels = [], {}, {}
@@ -115,6 +116,17 @@ def build(pbf: str, out: str, tile: float):
         c = center(refs)
         if c:
             elements.append({"type": "relation", "id": rid, "timestamp": r["timestamp"], "tags": r["tags"], "center": c})
+    return elements
+
+
+def build(pbfs: list, out: str, tile: float):
+    elements, seen = [], set()
+    for pbf in pbfs:
+        for e in extract(pbf):
+            if (e["type"], e["id"]) in seen:  # objets à cheval sur deux extraits
+                continue
+            seen.add((e["type"], e["id"]))
+            elements.append(e)
 
     # Découpage en tuiles.
     tiles = {}
@@ -133,8 +145,9 @@ def build(pbf: str, out: str, tile: float):
         with open(os.path.join(tiles_dir, f"{key}.json"), "w") as f:
             json.dump({"elements": els}, f, ensure_ascii=False, separators=(",", ":"))
 
-    header = osmium.io.Reader(pbf, osmium.osm.osm_entity_bits.NOTHING).header()
-    src_ts = header.get("osmosis_replication_timestamp") or ""
+    # Le plus ancien des extraits : la donnée la moins fraîche publiée.
+    stamps = [osmium.io.Reader(p, osmium.osm.osm_entity_bits.NOTHING).header().get("osmosis_replication_timestamp") or "" for p in pbfs]
+    src_ts = min((t for t in stamps if t), default="")
     now = datetime.now(timezone.utc)
     manifest = {
         "version": now.strftime("%Y%m%d%H%M"),
@@ -153,8 +166,8 @@ def build(pbf: str, out: str, tile: float):
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("pbf")
     ap.add_argument("out")
+    ap.add_argument("pbf", nargs="+")
     ap.add_argument("--tile", type=float, default=0.5)
     a = ap.parse_args()
     m = build(a.pbf, a.out, a.tile)

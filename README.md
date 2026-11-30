@@ -2,7 +2,7 @@
 
 Extraction hebdomadaire des places PMR de France depuis OpenStreetMap, publiée en fichiers statiques sur GitHub Pages et lue par l'app Places PMR.
 
-- **Source** : extrait Geofabrik `france-latest.osm.pbf` (métropole + outre-mer).
+- **Source** : extraits Geofabrik `france-latest` (métropole) + Guadeloupe, Martinique, Guyane, Réunion, Mayotte.
 - **Critères** : `parking_space=disabled`, ou `amenity=parking|parking_space` avec `capacity:disabled` = 1…9 ou `yes`.
 - **Sortie** : `manifest.json` + `tiles/<x>_<y>.json` (tuiles de 0,5°, format JSON d'Overpass avec `center` pour les voies et relations).
 - **Planning** : chaque lundi 04:17 UTC (`.github/workflows/extract.yml`), plus lancement manuel.
@@ -12,7 +12,7 @@ Lancer en local :
 
 ```bash
 python3 -m venv venv && ./venv/bin/pip install -r pipeline/requirements.txt
-./venv/bin/python pipeline/build_tiles.py ile-de-france-latest.osm.pbf out
+./venv/bin/python pipeline/build_tiles.py out ile-de-france-latest.osm.pbf
 ```
 
 Licence des données : ODbL 1.0, © contributeurs OpenStreetMap.
