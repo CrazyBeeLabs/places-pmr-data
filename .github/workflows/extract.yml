@@ -1,0 +1,77 @@
+name: Extraction hebdomadaire
+
+on:
+  schedule:
+    - cron: "17 4 * * 1"   # lundi 04:17 UTC — l'extrait Geofabrik du jour est publié vers 01:00 UTC
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["pipeline/**", "site/**", ".github/workflows/**"]
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Dépendances
+        run: pip install -r pipeline/requirements.txt
+
+      - name: Téléchargement de l'extrait France (métropole + outre-mer)
+        run: |
+          base=https://download.geofabrik.de/europe/france-latest.osm.pbf
+          curl -fsSL --retry 5 --retry-delay 30 -o france.osm.pbf "$base"
+          curl -fsSL --retry 5 -o france.osm.pbf.md5 "$base.md5"
+          echo "$(cut -d' ' -f1 france.osm.pbf.md5)  france.osm.pbf" | md5sum -c -
+          ls -la france.osm.pbf
+
+      - name: Extraction et découpage
+        run: |
+          mkdir -p out
+          python pipeline/build_tiles.py france.osm.pbf out
+          cp site/* out/
+
+      - name: Garde-fou (pas de publication d'une extraction tronquée)
+        run: python pipeline/guard.py out/manifest.json https://crazybeelabs.github.io/places-pmr-data/manifest.json
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: out
+
+      - name: Journal de l'extraction (garde aussi le planning actif)
+        if: github.event_name != 'push'
+        run: |
+          python - <<'PY'
+          import json
+          m = json.load(open("out/manifest.json"))
+          json.dump({k: m[k] for k in ("version", "generatedAt", "osmTimestamp", "count")} | {"tiles": len(m["tiles"])},
+                    open("last-run.json", "w"), indent=2)
+          PY
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add last-run.json
+          git commit -m "Extraction $(date -u +%Y-%m-%d)" && git push || echo "rien à commiter"
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
