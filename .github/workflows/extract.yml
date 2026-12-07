@@ -47,7 +47,12 @@ jobs:
         run: |
           mkdir -p out
           python pipeline/build_tiles.py out pbf/*.osm.pbf
-          cp site/* out/
+
+      - name: Sources officielles du pilote (Paris, 92, 78)
+        run: python pipeline/build_sources.py out
+
+      - name: Page du site
+        run: cp site/* out/
 
       - name: Garde-fou (pas de publication d'une extraction tronquée)
         run: python pipeline/guard.py out/manifest.json https://crazybeelabs.github.io/places-pmr-data/manifest.json
@@ -62,7 +67,8 @@ jobs:
           python - <<'PY'
           import json
           m = json.load(open("out/manifest.json"))
-          json.dump({k: m[k] for k in ("version", "generatedAt", "osmTimestamp", "count")} | {"tiles": len(m["tiles"])},
+          json.dump({k: m[k] for k in ("version", "generatedAt", "osmTimestamp", "count")} | {"tiles": len(m["tiles"])}
+                    | {"sources": {k: v["count"] for k, v in m.get("sources", {}).items()}},
                     open("last-run.json", "w"), indent=2)
           PY
           git config user.name "github-actions[bot]"
